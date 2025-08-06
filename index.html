@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Block Puzzle Master</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .game-container {
+            background-color: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+            width: 90%;
+            max-width: 500px;
+        }
+        
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 5px;
+            padding: 15px;
+            background-color: #f0f4f8;
+        }
+        
+        .block {
+            aspect-ratio: 1;
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 1.5rem;
+            color: white;
+            transition: all 0.3s ease;
+            box-shadow: 0 3px 5px rgba(0, 0, 0, 0.1);
+        }
+        
+        .block:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 5px 10px rgba(0, 0, 0, 0.15);
+        }
+        
+        .block.active {
+            transform: scale(0.95);
+            box-shadow: inset 0 0 10px rgba(0, 0, 0, 0.2);
+        }
+        
+        .header {
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px;
+            text-align: center;
+        }
+        
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            padding: 15px;
+            background-color: #f8fafc;
+        }
+        
+        .btn {
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 50px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 10px rgba(0, 0, 0, 0.15);
+        }
+        
+        .btn:active {
+            transform: translateY(0);
+            box-shadow: none;
+        }
+        
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 15px;
+            background-color: white;
+            border-top: 1px solid #e2e8f0;
+        }
+        
+        .combo {
+            position: absolute;
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: rgba(255, 255, 255, 0.9);
+            pointer-events: none;
+            animation: pop 0.5s forwards;
+        }
+        
+        @keyframes pop {
+            0% { transform: scale(0.5); opacity: 0; }
+            50% { transform: scale(1.2); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="header">
+            <h1 class="text-2xl font-bold">BLOCK PUZZLE MASTER</h1>
+            <p class="text-sm opacity-90">Match the blocks by color</p>
+        </div>
+        
+        <div class="stats">
+            <div class="score text-gray-700">
+                <span class="font-bold">Score:</span> <span id="score">0</span>
+            </div>
+            <div class="level text-gray-700">
+                <span class="font-bold">Level:</span> <span id="level">1</span>
+            </div>
+            <div class="time text-gray-700">
+                <span class="font-bold">Time:</span> <span id="time">60</span>s
+            </div>
+        </div>
+        
+        <div class="game-board" id="board"></div>
+        
+        <div class="controls">
+            <button class="btn" id="restart">Restart</button>
+            <select class="px-3 py-2 rounded-lg border border-gray-300" id="difficulty">
+                <option value="easy">Easy</option>
+                <option value="medium" selected>Medium</option>
+                <option value="hard">Hard</option>
+            </select>
+            <button class="btn" id="hint">Hint</button>
+        </div>
+    </div>
+
+    <script>
+        // Game state
+        const gameState = {
+            score: 0,
+            level: 1,
+            time: 60,
+            timer: null,
+            boardSize: 5,
+            colors: [],
+            selectedBlock: null,
+            hintTimeout: null,
+            difficulty: 'medium'
+        };
+
+        // Color palettes
+        const colorSets = {
+            easy: ['#FF9AA2', '#FFB7B2', '#FFDAC1', '#E2F0CB', '#B5EAD7', '#C7CEEA'],
+            medium: ['#FFADAD', '#FFD6A5', '#FDFFB6', '#CAFFBF', '#9BF6FF', '#A0C4FF'],
+            hard: ['#C9ADA7', '#F2E9E4', '#B8B8FF', '#BBDBB4', '#F5FF90', '#F27141']
+        };
+
+        // DOM elements
+        const boardElement = document.getElementById('board');
+        const scoreElement = document.getElementById('score');
+        const levelElement = document.getElementById('level');
+        const timeElement = document.getElementById('time');
+        const restartButton = document.getElementById('restart');
+        const hintButton = document.getElementById('hint');
+        const difficultySelect = document.getElementById('difficulty');
+
+        // Initialize game
+        function initGame() {
+            // Clear previous state
+            clearInterval(gameState.timer);
+            clearTimeout(gameState.hintTimeout);
+            gameState.score = 0;
+            gameState.level = 1;
+            gameState.time = 60;
+            gameState.selectedBlock = null;
+            gameState.difficulty = difficultySelect.value;
+            
+            // Update UI
+            scoreElement.textContent = gameState.score;
+            levelElement.textContent = gameState.level;
+            timeElement.textContent = gameState.time;
+            
+            // Generate board
+            generateBoard();
+            
+            // Start timer
+            gameState.timer = setInterval(updateTimer, 1000);
+        }
+
+        // Generate game board
+        function generateBoard() {
+            boardElement.innerHTML = '';
+            gameState.colors = [];
+            
+            // Get appropriate color set based on difficulty
+            const currentColorSet = colorSets[gameState.difficulty];
+            
+            // Create blocks
+            for (let i = 0; i < gameState.boardSize * gameState.boardSize; i++) {
+                const block = document.createElement('div');
+                block.className = 'block';
+                
+                // Assign random color from the set
+                const randomColor = currentColorSet[Math.floor(Math.random() * currentColorSet.length)];
+                block.style.backgroundColor = randomColor;
+                gameState.colors.push(randomColor);
+                
+                // Add click event
+                block.addEventListener('click', () => handleBlockClick(i, block));
+                
+                boardElement.appendChild(block);
+            }
+            
+            // Ensure there are at least some matches
+            ensureInitialMatches();
+        }
+
+        // Handle block click
+        function handleBlockClick(index, block) {
+            // If no block is selected, select this one
+            if (gameState.selectedBlock === null) {
+                gameState.selectedBlock = index;
+                block.classList.add('active');
+                return;
+            }
+            
+            // If clicking the same block, deselect it
+            if (gameState.selectedBlock === index) {
+                gameState.selectedBlock = null;
+                block.classList.remove('active');
+                return;
+            }
+            
+            // Get both blocks
+            const selectedBlock = boardElement.children[gameState.selectedBlock];
+            
+            // Remove active class from both
+            selectedBlock.classList.remove('active');
+            block.classList.remove('active');
+            
+            // Swap colors
+            const tempColor = gameState.colors[gameState.selectedBlock];
+            gameState.colors[gameState.selectedBlock] = gameState.colors[index];
+            gameState.colors[index] = tempColor;
+            
+            // Update visual colors
+            selectedBlock.style.backgroundColor = gameState.colors[gameState.selectedBlock];
+            block.style.backgroundColor = gameState.colors[index];
+            
+            // Check for matches
+            const matches = checkMatches();
+            
+            if (matches.length > 0) {
+                handleMatches(matches);
+            } else {
+                // If no matches, swap back
+                setTimeout(() => {
+                    const tempColor = gameState.colors[gameState.selectedBlock];
+                    gameState.colors[gameState.selectedBlock] = gameState.colors[index];
+                    gameState.colors[index] = tempColor;
+                    
+                    selectedBlock.style.backgroundColor = gameState.colors[gameState.selectedBlock];
+                    block.style.backgroundColor = gameState.colors[index];
+                }, 300);
+            }
+            
+            // Reset selection
+            gameState.selectedBlock = null;
+        }
+
+        // Check for matches after a move
+        function checkMatches() {
+            const matches = [];
+            
+            // Check horizontal matches
+            for (let row = 0; row < gameState.boardSize; row++) {
+                for (let col = 0; col < gameState.boardSize - 2; col++) {
+                    const index = row * gameState.boardSize + col;
+                    if (gameState.colors[index] === gameState.colors[index + 1] && 
+                        gameState.colors[index] === gameState.colors[index + 2]) {
+                        
+                        // Find complete horizontal match
+                        let matchLength = 3;
+                        while (col + matchLength < gameState.boardSize && 
+                               gameState.colors[index + matchLength] === gameState.colors[index]) {
+                            matchLength++;
+                        }
+                        
+                        // Add to matches if not already marked
+                        for (let i = 0; i < matchLength; i++) {
+                            if (!matches.includes(index + i)) {
+                                matches.push(index + i);
+                            }
+                        }
+                    }
+                }
+            }
+            
+            // Check vertical matches
+            for (let col = 0; col < gameState.boardSize; col++) {
+                for (let row = 0; row < gameState.boardSize - 2; row++) {
+                    const index = row * gameState.boardSize + col;
+                    if (gameState.colors[index] === gameState.colors[index + gameState.boardSize] && 
+                        gameState.colors[index] === gameState.colors[index + 2 * gameState.boardSize]) {
+                        
+                        // Find complete vertical match
+                        let matchLength = 3;
+                        while (row + matchLength < gameState.boardSize && 
+                               gameState.colors[index + matchLength * gameState.boardSize] === gameState.colors[index]) {
+                            matchLength++;
+                        }
+                        
+                        // Add to matches if not already marked
+                        for (let i = 0; i < matchLength; i++) {
+                            const matchedIndex = index + i * gameState.boardSize;
+                            if (!matches.includes(matchedIndex)) {
+                                matches.push(matchedIndex);
+                            }
+                        }
+                    }
+                }
+            }
+            
+            return matches;
+        }
+
+        // Handle matched blocks
+        function handleMatches(matches) {
+            // Add to score
+            const comboScore = matches.length * 10 * gameState.level;
+            gameState.score += comboScore;
+            scoreElement.textContent = gameState.score;
+            
+            // Show combo effect
+            showComboEffect(matches.length);
+            
+            // Remove matched blocks
+            matches.forEach(index => {
+                const block = boardElement.children[index];
+                block.style.backgroundColor = 'transparent';
+                setTimeout(() => {
+                    block.style.backgroundColor = getRandomColor();
+                    gameState.colors[index] = block.style.backgroundColor;
+                }, 300);
+            });
+            
+            // Check level completion
+            if (gameState.score >= gameState.level * 500) {
+                levelUp();
+            }
+        }
+
+        // Show combo effect
+        function showComboEffect(comboSize) {
+            const comboElement = document.createElement('div');
+            comboElement.className = 'combo';
+            comboElement.textContent = `COMBO! ${comboSize}x`;
+            
+            // Position randomly on board
+            const boardRect = boardElement.getBoundingClientRect();
+            const x = Math.random() * (boardRect.width - 150) + boardRect.left;
+            const y = Math.random() * (boardRect.height - 50) + boardRect.top;
+            
+            comboElement.style.left = `${x}px`;
+            comboElement.style.top = `${y}px`;
+            
+            document.body.appendChild(comboElement);
+            
+            // Remove after animation
+            setTimeout(() => {
+                comboElement.remove();
+            }, 1000);
+        }
+
+        // Level up
+        function levelUp() {
+            gameState.level++;
+            levelElement.textContent = gameState.level;
+            
+            // Add bonus time
+            gameState.time += 15;
+            timeElement.textContent = gameState.time;
+            
+            // Regenerate board with new colors
+            setTimeout(() => {
+                generateBoard();
+            }, 800);
+        }
+
+        // Update timer
+        function updateTimer() {
+            gameState.time--;
+            timeElement.textContent = gameState.time;
+            
+            if (gameState.time <= 0) {
+                gameOver();
+            }
+        }
+
+        // Game over
+        function gameOver() {
+            clearInterval(gameState.timer);
+            
+            // Show game over message
+            const message = document.createElement('div');
+            message.className = 'fixed inset-0 flex items-center justify-center bg-black bg-opacity-50';
+            message.innerHTML = `
+                <div class="bg-white p-8 rounded-lg shadow-xl text-center">
+                    <h2 class="text-2xl font-bold mb-4">Game Over!</h2>
+                    <p class="mb-4">Your final score: <span class="font-bold">${gameState.score}</span></p>
+                    <div class="flex justify-center space-x-4">
+                        <button id="newGameBtn" class="bg-blue-500 hover:bg-blue-600 text-white px-4 py-2 rounded">New Game</button>
+                        <button id="closeBtn" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded">Close</button>
+                    </div>
+                </div>
+            `;
+            
+            document.body.appendChild(message);
+            
+            // Add event listeners for buttons
+            document.getElementById('newGameBtn').addEventListener('click', () => {
+                message.remove();
+                initGame();
+            });
+            
+            document.getElementById('closeBtn').addEventListener('click', () => {
+                message.remove();
+            });
+        }
+
+        // Ensure initial board has some matches
+        function ensureInitialMatches() {
+            // Check if there are any matches initially
+            const initialMatches = checkMatches();
+            
+            if (initialMatches.length > 0) {
+                return; // Already has matches
+            }
+            
+            // If no matches, force some by adjusting colors
+            for (let i = 0; i < gameState.boardSize; i++) {
+                gameState.colors[i] = gameState.colors[0];
+                boardElement.children[i].style.backgroundColor = gameState.colors[0];
+            }
+        }
+
+        // Get random color from current set
+        function getRandomColor() {
+            const currentColorSet = colorSets[gameState.difficulty];
+            return currentColorSet[Math.floor(Math.random() * currentColorSet.length)];
+        }
+
+        // Show hint
+        function showHint() {
+            // Find possible matches
+            const matches = checkPossibleMoves();
+            
+            if (matches.length === 0) {
+                alert('No possible moves detected. Board will be reshuffled.');
+                generateBoard();
+                return;
+            }
+            
+            // Highlight the first possible move
+            const move = matches[0];
+            const block1 = boardElement.children[move.index1];
+            const block2 = boardElement.children[move.index2];
+            
+            block1.classList.add('active');
+            block2.classList.add('active');
+            
+            // Store timeout to remove hint
+            gameState.hintTimeout = setTimeout(() => {
+                block1.classList.remove('active');
+                block2.classList.remove('active');
+            }, 1500);
+        }
+
+        // Check for possible moves
+        function checkPossibleMoves() {
+            const possibleMoves = [];
+            
+            // Check all possible swaps
+            for (let i = 0; i < gameState.colors.length; i++) {
+                // Check right neighbor
+                if (i % gameState.boardSize < gameState.boardSize - 1) {
+                    swapAndCheck(i, i + 1, possibleMoves);
+                }
+                
+                // Check bottom neighbor
+                if (i < gameState.colors.length - gameState.boardSize) {
+                    swapAndCheck(i, i + gameState.boardSize, possibleMoves);
+                }
+            }
+            
+            return possibleMoves;
+        }
+
+        // Swap and check if it creates matches
+        function swapAndCheck(index1, index2, possibleMoves) {
+            // Swap colors temporarily
+            const tempColor = gameState.colors[index1];
+            gameState.colors[index1] = gameState.colors[index2];
+            gameState.colors[index2] = tempColor;
+            
+            // Check matches
+            const matches = checkMatches();
+            
+            // Swap back
+            gameState.colors[index2] = gameState.colors[index1];
+            gameState.colors[index1] = tempColor;
+            
+            // If found matches, add to possible moves
+            if (matches.length > 0) {
+                possibleMoves.push({
+                    index1,
+                    index2,
+                    matches: matches.length
+                });
+            }
+        }
+
+        // Event listeners
+        restartButton.addEventListener('click', initGame);
+        hintButton.addEventListener('click', showHint);
+        difficultySelect.addEventListener('change', () => {
+            gameState.difficulty = difficultySelect.value;
+            initGame();
+        });
+
+        // Start game
+        initGame();
+    </script>
+</body>
+</html>
+
